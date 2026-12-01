@@ -5,4 +5,4 @@ GLOBAL	setVideoMode:PROC, \
 		draw_check_highlight:PROC, \
 		draw_promotion_menu:PROC
 
-EXTRN empty_sprite:BYTE, king_sprite:BYTE, pawn_sprite:BYTE, rook_sprite:BYTE, knight_sprite:BYTE, bishop_sprite:BYTE, queen_sprite:BYTE
+GLOBAL sprite_storage:DWORD
