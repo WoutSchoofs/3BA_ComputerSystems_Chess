@@ -313,13 +313,13 @@ PROC draw_promotion_menu
     jne @@draw_choices
     mov ebx, WHITE
 @@draw_choices:
-    call DRAW_PROMOTION_OPTION, PROMOTION_MENU_X, PROMOTION_MENU_Y, offset sprite_array + 4*5, ebx
+    call DRAW_PROMOTION_OPTION, PROMOTION_MENU_X, PROMOTION_MENU_Y, [sprite_array + 4*5], ebx
     mov eax, PROMOTION_MENU_Y + PROMOTION_MENU_SPACING
-    call DRAW_PROMOTION_OPTION, PROMOTION_MENU_X, eax, (offset sprite_array) + 4*2, ebx
+    call DRAW_PROMOTION_OPTION, PROMOTION_MENU_X, eax, [sprite_array + 4*2], ebx
     mov eax, PROMOTION_MENU_Y + PROMOTION_MENU_SPACING * 2
-    call DRAW_PROMOTION_OPTION, PROMOTION_MENU_X, eax, (offset sprite_array) + 4*4, ebx
+    call DRAW_PROMOTION_OPTION, PROMOTION_MENU_X, eax, [sprite_array + 4*4], ebx
     mov eax, PROMOTION_MENU_Y + PROMOTION_MENU_SPACING * 3
-    call DRAW_PROMOTION_OPTION, PROMOTION_MENU_X, eax, (offset sprite_array) + 4*3, ebx
+    call DRAW_PROMOTION_OPTION, PROMOTION_MENU_X, eax, [sprite_array + 4*3], ebx
     ret
 ENDP draw_promotion_menu
    
