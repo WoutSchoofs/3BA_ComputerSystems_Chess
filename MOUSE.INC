@@ -44,3 +44,5 @@ GLOBAL 	mouse_install:PROC, \
 		getMouseInput:PROC, \
 		drawMouse:PROC, \
 		eraseMouse:PROC
+
+GLOBAL mouse_arrow:DWORD

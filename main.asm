@@ -92,6 +92,7 @@ PROC main
     pop es
 	
 	call ReadFile, offset sprites_file, offset sprite_storage, SPRITE_FILE_SIZE
+	call ReadFile, offset mouse_file, offset mouse_arrow, 120
 
 	call    mouse_present
     cmp     eax, 1
@@ -369,6 +370,7 @@ msg_test    db 'Test $'
 
 ; Filepaths for sprites
 sprites_file db "sprites.bin", 0
+mouse_file db "mouse.bin", 0
 
 current_color dd 00010000b
 
