@@ -42,9 +42,6 @@ P386
 MODEL FLAT, C
 ASSUME cs:_TEXT,ds:FLAT,es:FLAT,fs:FLAT,gs:FLAT
 
-;PUBLIC mouse_install, mouse_uninstall, mouse_present, calculateIndex, getMouseInput, drawMouse
-
-
 INCLUDE "mouse.inc"
 INCLUDE "chess.inc"
 
@@ -64,7 +61,6 @@ UDATASEG
 ;=============================================================================
 DATASEG
 
-custom_mouse_handler    dd ?
 mouse_background db MOUSE_CURSOR_WIDTH * MOUSE_CURSOR_HEIGHT dup (0)
 mouse_previous_x dd 0
 mouse_previous_y dd 0
@@ -107,97 +103,6 @@ PROC mouse_present
     ret
 ENDP mouse_present
 
-;+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-; Internal mouse handler.
-;
-; Requires special attention, as this procedure gets called by the mouse
-; driver, through the DOS Protected Mode extender.
-;
-; ARGUMENTS:
-;   none
-; RETURNS:
-;   nothing
-;+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-PROC mouse_internal_handler NOLANGUAGE
-    push    ds
-    push    es
-    push    ax
-
-    mov     ax, [cs:theDS]
-    mov     ds, ax
-    mov     es, ax
-
-    pop     ax
-
-    call    [custom_mouse_handler]
-    
-    pop     es
-    pop     ds
-    
-    retf
-
-    ; Internal variable to keep track of DS
-    theDS   dw  ?
-ENDP mouse_internal_handler
-
-;+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-; Install mouse handler.
-;
-; ARGUMENTS:
-;   address of the custom mouse handler
-; RETURNS:
-;   nothing
-;+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-PROC mouse_install
-    ARG     @@custom_handler
-    USES    eax, ecx, edx, es
-
-    call    mouse_present
-    cmp     eax, 1
-    jne     @@no_mouse
-
-    mov     eax, [@@custom_handler]
-    mov     [custom_mouse_handler], eax
-
-    push    ds
-    mov     ax, cs
-    mov     ds, ax
-    ASSUME  ds:_TEXT
-    mov     [theDS], ax
-    ASSUME  ds:FLAT
-    pop     ds
-
-    mov     eax, 0ch
-    mov     ecx, 255
-    push    cs
-    pop     es
-    mov     edx, offset mouse_internal_handler
-    int     33h
-
-@@no_mouse:
-    ret
-ENDP mouse_install
-
-;+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-; Uninstall mouse handler.
-;
-; ARGUMENTS:
-;   none
-; RETURNS:
-;   nothing
-;+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-PROC mouse_uninstall
-    USES    eax, ecx, edx
-
-    mov     eax, 0ch
-    mov     ecx, 0
-    mov     edx, 0
-    int     33h
-
-    ret
-ENDP mouse_uninstall
-
-
 PROC calculateIndex
 	ARG @@horPos:dword, @@verPos:dword RETURNS ecx, edx
 	USES eax, ebx
@@ -230,7 +135,6 @@ ENDP calculateIndex
 
 
 PROC getMouseInput
-	ARG @@waitTime:dword RETURNS ebx, ecx, edx
 	USES eax
 
 	; get mouse position and buttonstatus in bx,cx,dx

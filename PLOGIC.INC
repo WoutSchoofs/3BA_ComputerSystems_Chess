@@ -1,6 +1,4 @@
-GLOBAL	printUnsignedInteger:PROC, \
-		printBoard:PROC,\
-		getOffset:PROC, \
+GLOBAL	getOffset:PROC, \
 		getElement:PROC, \
 		getMovementElem:PROC, \
 		clearMovement:PROC, \
@@ -16,7 +14,8 @@ GLOBAL	printUnsignedInteger:PROC, \
 		initializeDrawTracking:PROC, \
 		recordPosition:PROC, \
 		getDrawStatus:PROC, \
-		promotePawn:PROC
+		promotePawn:PROC, \
+		resetChessBoard:PROC
 		
 GLOBAL board:BYTE
 GLOBAL movement:BYTE

@@ -3,7 +3,7 @@
 # =============================================================================
 
 # Settings - Edit the names of the object and executable files.
-objs = main.obj PLOGIC.obj DRAWB.obj MOUSE.obj
+objs = main.obj PLOGIC.obj DRAWB.obj MOUSE.obj TEXT.obj
 dest = CHESS.exe
 
 # =============================================================================
@@ -13,12 +13,15 @@ dest = CHESS.exe
   tasm /ml /m2 /w2 /z /zi /p /jIDEAL $<
 
 $(dest): $(objs)
-#  wlink option quiet system pmodew name $@ file {$(objs)}
   wlink option quiet system pmodew name $@ file *.obj
 
 clean: .symbolic
-  del *.obj
-  del $(dest)
+  if exist main.obj del main.obj
+  if exist PLOGIC.obj del PLOGIC.obj
+  if exist DRAWB.obj del DRAWB.obj
+  if exist MOUSE.obj del MOUSE.obj
+  if exist TEXT.obj del TEXT.obj
+  if exist $(dest) del $(dest)
 
 .silent
 debug: $(objs) .symbolic

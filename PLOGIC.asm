@@ -17,110 +17,42 @@ PUBLIC getElement, getMovementElem, clearMovement, checkRookMovement, \
 	checkBishopMovement, checkKnightMovement, checkKingMovement, checkPawnMovement, \
 	generatePieceMoves, filterLegalMoves, getGameStatus, checked_king_row, \
 	checked_king_col, initializeDrawTracking, recordPosition, getDrawStatus, \
-	promotePawn, halfmove_clock, printBoard, getOffset, moveElement, movement, board
+	promotePawn, halfmove_clock, getOffset, moveElement, movement, board, \
+	resetChessBoard
 
 INCLUDE "CHESS.INC"
 
+; Piece byte: bits 7-5 = type, bit 4 = color,
+; bit 0 = moved (pawn/king/rook), bit 1 = en-passant eligible.
 POSITION_SIZE EQU 65
 POSITION_HISTORY_CAPACITY EQU 101
 FIFTY_MOVE_HALF_TURNS EQU 100
 PIECE_MOVED_FLAG EQU 00000001b
 EN_PASSANT_FLAG EQU 00000010b
 
-; compile-time constants (with macros)
-
-
 ; -------------------------------------------------------------------
 ; CODE
 ; -------------------------------------------------------------------
 CODESEG		
 
-PROC printUnsignedInteger
-	ARG @@num:dword
-	USES eax, ebx, ecx, edx
-	
-	mov eax, [@@num]
-	mov ebx, 10
-	xor ecx, ecx
-	
-	@@getNextDigit:
-		inc	ecx
-		xor edx, edx
-		div	ebx
-		push dx
-		test eax, eax
-		jnz	@@getNextDigit
-	
-		mov	ah, 2h
-	@@printDigits:		
-		pop dx
-		add	dl,'0'
-		int	21h
-		loop @@printDigits
-		
-		;mov	dl, 0Dh		; Carriage return.
-		;int	21h
-		;mov	dl, 0Ah		; New line.
-		;int 21h
-		
-		ret
-ENDP printUnsignedInteger
-
-
-PROC printBoard
-	ARG @@arr:dword
-	USES eax, ebx, ecx, edx
-	
-	mov ebx, 0
-	mov ecx, 0
-	
-	@@rowLoop:
-		call getOffset, [@@arr], ecx, ebx
-		mov dl, [byte ptr eax]
-		movzx edx, dl
-		call printUnsignedInteger, edx
-		mov ah , 2h
-		mov dl, 20h		; Space.
-		int 21h
-		inc ebx
-		cmp ebx, 8
-		jge @@colLoop
-		jmp @@rowLoop
-	
-	@@colLoop:
-	    mov ah, 2h
-		mov	dl, 0Dh		; Carriage return.
-		int	21h
-		mov	dl, 0Ah		; New line.
-		int 21h
-		INC ecx
-		cmp ecx, 8
-		jge @@endOfFunction
-		mov ebx, 0
-		jmp @@rowLoop
-	
-	@@endOfFunction:
-	ret
-ENDP printBoard
-
-; Geeft de memory adress terug op basis van de gegeven coordinaten
+; Return an array address using row-major 8x8 coordinates.
 PROC getOffset
 	ARG @@arr:dword, @@row:dword, @@col:dword RETURNS eax
 
 	mov eax, [@@row]
-	sal eax, 3 ; vermenigvuldiging met 8
+	sal eax, 3 ; Multiply the row by eight.
 	add eax, [@@col]
 	add eax, [@@arr]
 	
 	ret
 ENDP getOffset
 
-; Geeft het stuk dat op dat vak is, anders geeft het een 0 als vak leeg is en een 1 als vak buiten het bord is
+; Return a board byte: 0 means empty and 1 is the out-of-bounds sentinel.
 PROC getElement
 	ARG @@row:dword, @@col:dword RETURNS eax
 	USES ebx
 	
-	; Controle van de gegeven indices
+	; Reject coordinates outside the board.
 	cmp [@@row], 0
 	jl @@outOfBounds
 	cmp [@@row], 7
@@ -130,7 +62,7 @@ PROC getElement
 	cmp [@@col], 7
 	jg @@outOfBounds
 	
-	; geraakt door de controles, we zitten inderdaad op het bord
+	; The coordinates are valid; return the requested board byte.
 	call getOffset, offset board, [@@row], [@@col]
 
 	mov ebx, eax
@@ -173,8 +105,25 @@ PROC clearMovement
 	ret
 ENDP clearMovement
 
+PROC resetChessBoard
+	USES ecx, esi, edi
 
-; Beweegt een element van een positie naar een andere en laat een 0 achter
+	; Restore the original position before starting another game.
+	; CLD makes both string pointers advance; REP MOVSB copies 64 board bytes.
+	cld
+	mov esi, offset initial_board
+	mov edi, offset board
+	mov ecx, 64
+	rep movsb
+	; Clear all 64 destination flags so the next selection starts empty.
+	call clearMovement, 0
+	; Turn state and repetition history are reset by the caller.
+	ret
+ENDP resetChessBoard
+
+
+; Apply a move already accepted by filterLegalMoves, including counter/flag
+; updates and the board changes for en passant, castling, or captures.
 PROC moveElement
 	ARG @@fromRow:dword, @@fromCol:dword, @@toRow:dword, @@toCol:dword
 	USES eax, ebx, ecx, edx, esi
@@ -334,60 +283,62 @@ PROC moveElement
 	ret
 ENDP moveElement
 
-; Helper functie, checkt of een stuk op een vak kan bewegen of niet
+; Add an empty square or enemy capture to movement. Return 1 only when a
+; sliding piece can continue along its current ray.
 PROC canMove
 	ARG @@color:dword, @@boardElem:dword, @@row:dword, @@col:dword RETURNS eax
 	USES ebx, edx
 	
 	mov eax, [@@boardElem]
-	mov dl, 11100000b ; plaats mask voor de drie eerste bits in edx
+	mov dl, 11100000b ; Piece-type mask.
 	movzx edx, dl
 	AND edx, eax
 	cmp edx, 0
-	jne @@colorCheck ; als niet 0, er is een stuk op die vak
-	cmp eax, 0 ; check of vak leeg is of buiten he bord
+	jne @@colorCheck ; A nonzero type means the square is occupied.
+	cmp eax, 0 ; Nonzero with no type is the out-of-bounds sentinel.
 	jne @@outOfBounds
 	call getOffset, offset movement, [@@row], [@@col]
-	mov [byte ptr eax], 1 ; stuk kan op die vak bewegen en check verder in deze richting
-	mov eax, 1 ; stuk kan op deze vak bewegen, doorgeven via eax
+	mov [byte ptr eax], 1 ; Add this empty square.
+	mov eax, 1 ; Continue scanning this ray.
 	jmp @@endOfFunction
 	
 	@@colorCheck:
-		mov dl, 00010000b ; plaats mask voor color bit
+		mov dl, 00010000b ; Color-bit mask.
 		movzx edx, dl
 		and edx, [@@boardElem]
 		cmp edx, [@@color]
-		je @@outOfBounds ; als kleur niet gelijk, vak markeren in movement array, maar return een 0 want loop moet stoppen
+		je @@outOfBounds ; Do not add a friendly-occupied square.
 		call getOffset, offset movement, [@@row], [@@col]
-		mov [byte ptr eax], 1 ; stuk kan op die vak bewegen en check verder in deze richting
+		mov [byte ptr eax], 1 ; Add the enemy capture square.
 		jmp @@outOfBounds
 	
 	@@outOfBounds:
-		mov eax, 0 ; stuk kan op deze vak niet bewegen
+		mov eax, 0 ; Stop scanning this ray.
 
 	@@endOfFunction:
 	ret
 ENDP canMove
 
 
+; Pawn diagonals capture; an empty diagonal is added only for en passant.
 PROC canMoveSidewaysPawn
 	ARG @@color:dword, @@boardElem:dword, @@row:dword, @@col:dword
 	USES eax, ebx, edx
 	
 	mov eax, [@@boardElem]
-	mov dl, 11100000b ; plaats mask voor de drie eerste bits in edx
+	mov dl, 11100000b ; Piece-type mask.
 	movzx edx, dl
 	AND edx, eax
 	cmp edx, 0
 	je @@en_passant_check
 	
-	mov dl, 00010000b ; plaats mask voor color bit
+	mov dl, 00010000b ; Color-bit mask.
 	movzx edx, dl
 	and edx, [@@boardElem]
 	cmp edx, [@@color]
-	je SHORT @@endOfFunction ; als kleur niet gelijk, vak markeren in movement array
+	je SHORT @@endOfFunction ; A friendly piece cannot be captured.
 	call getOffset, offset movement, [@@row], [@@col]
-	mov [byte ptr eax], 1 ; stuk kan op die vak bewegen dus markeer in movement array
+	mov [byte ptr eax], 1 ; Add the enemy capture square.
 	jmp SHORT @@endOfFunction
 
 	@@en_passant_check:
@@ -420,29 +371,29 @@ PROC canMoveSidewaysPawn
 ENDP canMoveSidewaysPawn
 
 
-; Helper functie, pion kan niet naar voren bewegen ongeacht de kleur van wat voor hem staat
+; A pawn's forward destination is legal only when that square is empty.
 PROC canMoveForwardPawn
 	ARG @@boardElem:dword, @@row:dword, @@col:dword
 	USES ebx, edx
 	
 	mov eax, [@@boardElem]
-	mov dl, 11100000b ; plaats mask voor de drie eerste bits in edx
+	mov dl, 11100000b ; Piece-type mask.
 	movzx edx, dl
 	AND edx, eax
 	cmp edx, 0
-	jne @@endOfFunction ; als niet 0, er is een stuk op die vak
-	cmp eax, 0 ; check of vak leeg is of buiten he bord
+	jne @@endOfFunction ; An occupied square blocks the pawn.
+	cmp eax, 0 ; The out-of-bounds sentinel is not an empty square.
 	jne @@endOfFunction
 	call getOffset, offset movement, [@@row], [@@col]
-	mov [byte ptr eax], 1 ; stuk kan op die vak bewegen en check verder in deze richting
-	mov eax, 1 ; stuk kan op deze vak bewegen, doorgeven via eax
+	mov [byte ptr eax], 1 ; Add the forward square.
+	mov eax, 1 ; A second pawn step may still be possible.
 
 	@@endOfFunction:
 	ret
 ENDP canMoveForwardPawn
 
 
-; Checkt vakken of het spelbord in het patroon van een toren
+; Trace each orthogonal ray until the edge or first occupied square.
 PROC checkRookMovement
 	ARG @@color:dword, @@row:dword, @@col:dword
 	USES eax, ebx
@@ -450,14 +401,14 @@ PROC checkRookMovement
 	mov ebx, [@@col]
 	@@horLeftCheck:
 		DEC ebx
-		call getElement, [@@row], ebx ; return een byte in al
+		call getElement, [@@row], ebx
 		call canMove, [@@color], eax, [@@row], ebx
 		cmp eax, 1
-		je @@horLeftCheck ; stuk kan verder bewegen in deze richting, ga verder met de checks in deze richting
+		je @@horLeftCheck
 
 	mov ebx, [@@col]
 	@@horRightCheck:
-		INC ebx ; enige verschil in deze loop
+		INC ebx
 		call getElement, [@@row], ebx
 		call canMove, [@@color], eax, [@@row], ebx
 		cmp eax, 1
@@ -473,7 +424,7 @@ PROC checkRookMovement
 	
 	mov ebx, [@@row]
 	@@verBotCheck:
-		DEC ebx ; enige verschil hier
+		DEC ebx
 		call getElement, ebx, [@@col]
 		call canMove, [@@color], eax, ebx, [@@col]
 		cmp eax, 1
@@ -535,7 +486,7 @@ PROC checkKnightMovement
 	ARG @@color:dword, @@row:dword, @@col:dword
 	USES eax, ebx, ecx
 	
-	; checks verticaal
+	; Test the four offsets with a two-row displacement.
 	mov ebx, [@@row]
 	add ebx, -2
 	mov ecx, [@@col]
@@ -555,7 +506,7 @@ PROC checkKnightMovement
 	call getElement, ebx, ecx
 	call canMove, [@@color], eax, ebx, ecx
 	
-	; checks horizontaal
+	; Test the four offsets with a one-row displacement.
 	mov ebx, [@@row]
 	INC ebx
 	mov ecx, [@@col]
@@ -583,7 +534,7 @@ PROC checkKingMovement
 	ARG @@color:dword, @@row:dword, @@col:dword
 	USES eax, ebx, ecx
 	
-	; manuele check van de vakken rond de koning, startend van recht boven en draaiend wijzerszin
+	; Check the eight neighboring squares around the king.
 	mov ebx, [@@row]
 	DEC ebx
 	mov ecx, [@@col]
@@ -615,6 +566,8 @@ PROC checkKingMovement
 ENDP checkKingMovement
 
 
+; Generate castling candidates after checking rights, clear squares, current
+; check, and whether the king's transit square is attacked.
 PROC checkCastlingMovement
 	ARG @@color:dword, @@row:dword, @@col:dword
 	USES eax, ebx, ecx, edx, esi, edi
@@ -731,6 +684,8 @@ PROC checkCastlingMovement
 ENDP checkCastlingMovement
 
 
+; The board is stored in row/column coordinates but rendered rotated:
+; pawn advancement changes the column, while captures change the row.
 PROC checkPawnMovement
 	ARG @@hasMoved:dword, @@color:dword, @@row:dword, @@col:dword
 	USES eax, ebx, ecx, edx, esi
@@ -738,11 +693,11 @@ PROC checkPawnMovement
 	mov ebx, [@@col]
 	mov ecx, [@@color]
 	mov dl, 00000000b
-	movzx edx, dl ; check of stuk zwart is
+	movzx edx, dl ; White advances toward lower columns.
 	cmp ecx, edx
 	je @@naarBeneden
 	
-	DEC ebx ; stuk is wit, check beweging naar boven
+	DEC ebx
 	jmp @@firstCheck
 	@@naarBeneden:
 		INC ebx
@@ -767,11 +722,11 @@ PROC checkPawnMovement
 	
 	mov ecx, [@@color]
 	mov dl, 00000000b
-	movzx edx, dl ; check of stuk zwart is
+	movzx edx, dl ; White advances toward lower columns.
 	cmp ecx, edx
 	je @@nogLager
 	
-	DEC ebx ; check nog hoger
+	DEC ebx ; Check the second square of a possible double-step.
 	jmp @@secondCheck
 	@@nogLager:
 		INC ebx
@@ -785,6 +740,8 @@ PROC checkPawnMovement
 ENDP checkPawnMovement
 
 
+; Generate pseudo-legal destinations. filterLegalMoves rejects moves that
+; leave the moving side's king in check.
 PROC generatePieceMoves
 	ARG @@piece:dword, @@color:dword, @@row:dword, @@col:dword
 	USES eax, ebx, ecx, edx, esi
@@ -835,6 +792,8 @@ PROC filterLegalMoves
 	ARG @@color:dword, @@fromRow:dword, @@fromCol:dword
 	USES eax, ebx, ecx, edx, esi, edi
 
+	; Simulate each candidate on the board, test king safety (including
+	; en-passant/castling effects), then restore every changed square.
 	mov eax, [@@color]
 	mov [filter_color], eax
 	mov eax, [@@fromRow]
@@ -1025,6 +984,8 @@ PROC kingInCheck
 	ARG @@color:dword RETURNS eax
 	USES ebx, ecx, edx, esi, edi
 
+	; Build the opposing attack map in movement and test the king's square.
+	; Callers that need to preserve movement must save and restore it.
 	mov eax, [@@color]
 	mov [check_color], eax
 	mov eax, -1
@@ -1150,6 +1111,7 @@ PROC getGameStatus
 	ARG @@color:dword RETURNS eax
 	USES ebx, ecx, edx, esi, edi
 
+	; Return 0 for safe, 1 for check, 2 for checkmate, or 3 for stalemate.
 	mov eax, [@@color]
 	mov [status_color], eax
 	call kingInCheck, eax
@@ -1222,6 +1184,7 @@ PROC initializeDrawTracking
 	ARG @@color:dword
 	USES eax
 
+	; Start a new draw-tracking segment and record its initial position.
 	xor eax, eax
 	mov [halfmove_clock], eax
 	mov [position_history_count], eax
@@ -1235,6 +1198,8 @@ PROC recordPosition
 	ARG @@color:dword RETURNS eax
 	USES ebx, ecx, edx, esi, edi
 
+	; A position key is 64 board bytes plus side to move. Preserve rights-
+	; related moved bits and the en-passant marker; normalize other moved bits.
 	cld
 	mov esi, offset board
 	mov edi, offset position_snapshot
@@ -1325,6 +1290,8 @@ ENDP recordPosition
 
 
 PROC getDrawStatus
+	; This project intentionally treats the claimable 50-move and threefold
+	; rules as automatic draws.
 	cmp [halfmove_clock], FIFTY_MOVE_HALF_TURNS
 	jae @@fifty_move_draw
 	cmp [repetition_draw], 1
@@ -1361,6 +1328,16 @@ ENDP promotePawn
 ; DATA
 ; -------------------------------------------------------------------
 DATASEG
+	; Keep a pristine copy because board is modified during play.
+	initial_board db 01000000b, 00100000b, 0, 0, 0, 0, 00110000b, 01010000b
+				  db 01100000b, 00100000b, 0, 0, 0, 0, 00110000b, 01110000b
+				  db 10000000b, 00100000b, 0, 0, 0, 0, 00110000b, 10010000b
+				  db 11000000b, 00100000b, 0, 0, 0, 0, 00110000b, 11010000b
+				  db 10100000b, 00100000b, 0, 0, 0, 0, 00110000b, 10110000b
+				  db 10000000b, 00100000b, 0, 0, 0, 0, 00110000b, 10010000b
+				  db 01100000b, 00100000b, 0, 0, 0, 0, 00110000b, 01110000b
+				  db 01000000b, 00100000b, 0, 0, 0, 0, 00110000b, 01010000b
+
 	board 	db 01000000b, 00100000b, 0, 0, 0, 0, 00110000b, 01010000b
 			db 01100000b, 00100000b, 0, 0, 0, 0, 00110000b, 01110000b
 			db 10000000b, 00100000b, 0, 0, 0, 0, 00110000b, 10010000b

@@ -37,9 +37,7 @@
 ;
 ;=============================================================================
 
-GLOBAL 	mouse_install:PROC, \
-       	mouse_uninstall:PROC, \
-       	mouse_present:PROC, \
+GLOBAL 	mouse_present:PROC, \
 		calculateIndex:PROC, \
 		getMouseInput:PROC, \
 		drawMouse:PROC, \
