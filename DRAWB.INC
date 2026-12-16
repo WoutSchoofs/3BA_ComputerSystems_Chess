@@ -7,3 +7,4 @@ GLOBAL	setVideoMode:PROC, \
 		draw_draw_button:PROC, \
 		draw_frontend:PROC
 
+GLOBAL sprite_storage:DWORD

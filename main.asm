@@ -20,6 +20,7 @@ INCLUDE "MOUSE.INC"
 
 CODESEG
 
+
 PROC main
     ; Enable hardware interrupts and make string instructions process forward.
     sti
@@ -28,6 +29,9 @@ PROC main
     ; Initialize ES to match the program's data-segment selector.
     push ds
     pop es
+	
+	call ReadFile, offset sprites_file, offset sprite_storage, SPRITE_FILE_SIZE
+	call ReadFile, offset mouse_file, offset mouse_arrow, 120
 
     ; Check for a mouse driver before entering the mouse-controlled interface.
 	call    mouse_present
@@ -459,6 +463,20 @@ ENDP main
 ; -------------------------------------------------------------------
 DATASEG
 msg_no_mouse    db 'No mouse found!', 0dh, 0ah, '$'
+openErrorMsg db "could not open file", 13, 10, '$'
+readErrorMsg db "could not read data", 13, 10, '$'
+closeErrorMsg db "error during file closing", 13, 10, '$'
+msg_white_wins  db 'Checkmate! White wins.', 0dh, 0ah, 'Press any key to exit.$'
+msg_black_wins  db 'Checkmate! Black wins.', 0dh, 0ah, 'Press any key to exit.$'
+msg_stalemate   db 'Stalemate. The game is a draw.', 0dh, 0ah, 'Press any key to exit.$'
+msg_fifty_move_draw db 'Draw by the 50-move rule.', 0dh, 0ah, 'Press any key to exit.$'
+msg_repetition_draw db 'Draw by threefold repetition.', 0dh, 0ah, 'Press any key to exit.$'
+
+msg_test    db 'Test $'
+
+; Filepaths for sprites
+sprites_file db "sprites.bin", 0
+mouse_file db "mouse.bin", 0
 
 current_color dd 00010000b
 
