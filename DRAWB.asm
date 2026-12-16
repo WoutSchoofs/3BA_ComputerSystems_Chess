@@ -12,7 +12,7 @@ IDEAL
 P386
 MODEL FLAT, C
 ASSUME cs:_TEXT,ds:FLAT,es:FLAT,fs:FLAT,gs:FLAT
-PUBLIC setVideoMode, terminateProcess, draw_board, draw_move_highlight, draw_check_highlight, draw_promotion_menu, draw_draw_button, , sprite_storage
+PUBLIC setVideoMode, terminateProcess, draw_board, draw_move_highlight, draw_check_highlight, draw_promotion_menu, draw_draw_button, draw_frontend, sprite_storage
 
 include "CHESS.INC"
 include "PLOGIC.INC"
@@ -526,6 +526,9 @@ PROC draw_frontend
 ENDP draw_frontend
     
 ; -------------------------------------------------------------------
+UDATASEG
+	sprite_storage db SPRITE_FILE_SIZE dup(?)
+
 DATASEG
 	
 	sprite_file db "sprites.bin", 0
@@ -541,7 +544,6 @@ DATASEG
 				 dd sprite_storage + SPRITE_SIZE*5 ; Queen
 				 dd sprite_storage + SPRITE_SIZE*6 ; King
 
-    sprite_array dd offset empty_sprite, offset pawn_sprite, offset rook_sprite, offset knight_sprite, offset bishop_sprite, offset queen_sprite, offset king_sprite
     draw_button_label db 'DRAW',0
     wait_button_label db 'WAIT',0
     accept_button_label db 'ACCEPT',0
