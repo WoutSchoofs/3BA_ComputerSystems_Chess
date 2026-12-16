@@ -531,11 +531,6 @@ UDATASEG
 
 DATASEG
 	
-	sprite_file db "sprites.bin", 0
-
-    empty_sprite    db 625 dup (0)
-    ; 0 is the background color for the square, 1 is the color of the piece, 2 is black (outline).
-	
 	sprite_array dd sprite_storage				   ; Empty
 				 dd sprite_storage + SPRITE_SIZE   ; Pawn
 				 dd sprite_storage + SPRITE_SIZE*2 ; Rook
